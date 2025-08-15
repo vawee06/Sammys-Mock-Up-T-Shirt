@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>T-Shirt Designer</title>
+    <!-- Use Tailwind CSS for rapid styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Library to convert HTML to a canvas image -->
+    <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+    <style>
+        /* Custom styles for the app */
+        .t-shirt-container {
+            position: relative;
+            user-select: none;
+            touch-action: none; /* Prevents default browser touch gestures */
+        }
+
+        .draggable {
+            position: absolute;
+            cursor: move;
+            transition: transform 0.1s ease-out; /* Smooth transition for dragging */
+        }
+
+        .draggable:hover,
+        .draggable:focus {
+            outline: 2px dashed #3498db; /* Highlight on hover/focus */
+            outline-offset: 4px;
+        }
+
+        .draggable img {
+            max-width: 100%;
+            height: auto;
+        }
+
+        /* Custom scrollbar for the controls panel */
+        .scroll-container::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .scroll-container::-webkit-scrollbar-track {
+            background: #f1f5f9; /* slate-100 */
+            border-radius: 10px;
+        }
+
+        .scroll-container::-webkit-scrollbar-thumb {
+            background: #cbd5e1; /* slate-300 */
+            border-radius: 10px;
+        }
+
+        .scroll-container::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8; /* slate-400 */
+        }
+
+        /* Base styles for the body and fonts */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+
+        /* Style for the new t-shirt background image */
+        #tshirtBackground {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            pointer-events: none;
+            z-index: 0; /* Ensures the background image stays behind all design elements */
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen flex items-center justify-center p-4">
+
+    <!-- Main Container -->
+    <div class="bg-white rounded-2xl shadow-xl flex flex-col lg:flex-row max-w-7xl w-full overflow-hidden">
+
+        <!-- T-Shirt Display Area (Canvas) -->
+        <div id="designCanvas" class="relative flex-1 p-6 md:p-12 flex items-center justify-center">
+            <!-- T-Shirt image container -->
+            <div id="tshirtContainer" class="t-shirt-container w-full max-w-lg aspect-square">
+                <!-- Fixed T-shirt background image -->
+                <img id="tshirtBackground" src="https://i.imgur.com/ti91JuJ.jpeg" alt="T-Shirt Background">
+            </div>
+        </div>
+
+        <!-- Controls Panel -->
+        <div class="w-full lg:w-96 bg-gray-50 p-6 md:p-8 flex flex-col space-y-6 scroll-container overflow-y-auto">
+
+            <h1 class="text-3xl font-bold text-gray-800">Design Your T-Shirt</h1>
+
+            <!-- Section for Image Upload -->
+            <div class="space-y-4">
+                <label class="text-gray-700 font-semibold">1. Upload Images</label>
+                <input id="imageUpload" type="file" accept="image/*" multiple class="hidden">
+                <button id="uploadBtn" class="w-full py-3 bg-blue-600 text-white rounded-full font-semibold shadow-md hover:bg-blue-700 transition duration-300">
+                    Add Design Image
+                </button>
+            </div>
+
+            <!-- Section for Adding Text -->
+            <div class="space-y-4">
+                <label class="text-gray-700 font-semibold">2. Add Text</label>
+                <div class="flex items-center space-x-2">
+                    <input id="textInput" type="text" placeholder="Enter your text here" class="flex-1 py-2 px-4 rounded-full border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <button id="addTextBtn" class="px-4 py-2 bg-green-500 text-white rounded-full font-semibold shadow-md hover:bg-green-600 transition duration-300">
+                        Add
+                    </button>
+                </div>
+            </div>
+
+            <!-- New Section for Resizing -->
+            <div class="space-y-4">
+                <label class="text-gray-700 font-semibold">3. Resize Selected Item</label>
+                <div class="flex space-x-2">
+                    <button id="increaseSizeBtn" class="flex-1 py-3 bg-purple-600 text-white rounded-full font-semibold shadow-md hover:bg-purple-700 transition duration-300 disabled:bg-gray-400 disabled:cursor-not-allowed" disabled>
+                        Increase Size
+                    </button>
+                    <button id="decreaseSizeBtn" class="flex-1 py-3 bg-purple-600 text-white rounded-full font-semibold shadow-md hover:bg-purple-700 transition duration-300 disabled:bg-gray-400 disabled:cursor-not-allowed" disabled>
+                        Decrease Size
+                    </button>
+                </div>
+            </div>
+
+            <!-- New Download Button -->
+            <div class="space-y-4">
+                <button id="downloadBtn" class="w-full py-3 bg-sky-600 text-white rounded-full font-semibold shadow-md hover:bg-sky-700 transition duration-300">
+                    Download Design
+                </button>
+            </div>
+
+            <p class="text-gray-500 text-sm">
+                * You can drag and drop images and text on the t-shirt to position them. Click on an item to select it and use the buttons to resize.
+            </p>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const tshirtContainer = document.getElementById('tshirtContainer');
+            const tshirtBackground = document.getElementById('tshirtBackground');
+            const uploadBtn = document.getElementById('uploadBtn');
+            const imageUpload = document.getElementById('imageUpload');
+            const textInput = document.getElementById('textInput');
+            const addTextBtn = document.getElementById('addTextBtn');
+
+            // New elements for resizing and downloading
+            const increaseSizeBtn = document.getElementById('increaseSizeBtn');
+            const decreaseSizeBtn = document.getElementById('decreaseSizeBtn');
+            const downloadBtn = document.getElementById('downloadBtn');
+            let selectedElement = null;
+
+            // --- Image Upload Functionality ---
+            uploadBtn.addEventListener('click', () => {
+                imageUpload.click();
+            });
+
+            imageUpload.addEventListener('change', (e) => {
+                const files = e.target.files;
+                if (files.length > 0) {
+                    for (let i = 0; i < files.length; i++) {
+                        const file = files[i];
+                        const reader = new FileReader();
+                        reader.onload = (event) => {
+                            const img = document.createElement('img');
+                            img.src = event.target.result;
+                            img.classList.add('draggable', 'w-1/4', 'h-auto', 'p-2', 'bg-white/80', 'rounded-lg', 'shadow-lg');
+                            img.style.left = '50%';
+                            img.style.top = '50%';
+                            tshirtContainer.appendChild(img);
+                            makeDraggable(img);
+                        };
+                        reader.readAsDataURL(file);
+                    }
+                }
+            });
+
+            // --- Text Addition Functionality ---
+            addTextBtn.addEventListener('click', () => {
+                const text = textInput.value.trim();
+                if (text) {
+                    const textElement = document.createElement('p');
+                    textElement.textContent = text;
+                    textElement.classList.add('draggable', 'text-2xl', 'md:text-4xl', 'font-bold', 'text-gray-900', 'p-2', 'bg-white/80', 'rounded-lg', 'shadow-lg');
+                    textElement.style.left = '50%';
+                    textElement.style.top = '50%';
+                    tshirtContainer.appendChild(textElement);
+                    makeDraggable(textElement);
+                    textInput.value = '';
+                }
+            });
+            
+            // --- Resizing Functionality ---
+            increaseSizeBtn.addEventListener('click', () => {
+                if (selectedElement) {
+                    resizeElement(1.2); // Increase size by 20%
+                }
+            });
+
+            decreaseSizeBtn.addEventListener('click', () => {
+                if (selectedElement) {
+                    resizeElement(0.8); // Decrease size by 20%
+                }
+            });
+            
+            /**
+             * Resizes the selected element based on a scale factor.
+             * @param {number} factor The scaling factor (e.g., 1.2 to increase, 0.8 to decrease).
+             */
+            function resizeElement(factor) {
+                if (selectedElement.tagName === 'IMG') {
+                    // Resize image based on its current width
+                    let currentWidth = selectedElement.offsetWidth;
+                    let newWidth = currentWidth * factor;
+                    selectedElement.style.width = `${newWidth}px`;
+                } else if (selectedElement.tagName === 'P') {
+                    // Resize text based on its current font size
+                    let currentFontSize = parseFloat(window.getComputedStyle(selectedElement).fontSize);
+                    let newFontSize = currentFontSize * factor;
+                    selectedElement.style.fontSize = `${newFontSize}px`;
+                }
+            }
+            
+            // --- Download Functionality ---
+            downloadBtn.addEventListener('click', () => {
+                // Temporarily remove the outline and offset from the selected element for a clean screenshot.
+                const originalOutline = selectedElement ? selectedElement.style.outline : '';
+                const originalOutlineOffset = selectedElement ? selectedElement.style.outlineOffset : '';
+
+                if (selectedElement) {
+                    selectedElement.style.outline = 'none';
+                    selectedElement.style.outlineOffset = '0';
+                }
+
+                // Temporarily hide the background image to prevent stretching in the download.
+                tshirtBackground.style.display = 'none';
+
+                // Use html2canvas to capture the design area.
+                html2canvas(tshirtContainer, {
+                    backgroundColor: null, // Transparent background for the output image
+                    scale: 2 // Increase scale for higher resolution output
+                }).then(canvas => {
+                    // Create a link to download the image.
+                    const link = document.createElement('a');
+                    link.download = 'tshirt-design.png';
+                    link.href = canvas.toDataURL('image/png');
+                    link.click();
+                    
+                    // Restore the outline and background image visibility after the screenshot.
+                    if (selectedElement) {
+                        selectedElement.style.outline = originalOutline;
+                        selectedElement.style.outlineOffset = originalOutlineOffset;
+                    }
+                    tshirtBackground.style.display = 'block';
+                });
+            });
+
+            // --- Drag and Drop Logic ---
+            /**
+             * Makes an element draggable on the screen and handles selection.
+             * @param {HTMLElement} element The element to make draggable.
+             */
+            function makeDraggable(element) {
+                let isDragging = false;
+                let initialX;
+                let initialY;
+                let xOffset = 0;
+                let yOffset = 0;
+
+                // Set initial position
+                element.style.transform = `translate(-50%, -50%)`;
+
+                // Add click listener to select the element
+                element.addEventListener('click', (e) => {
+                    e.stopPropagation(); // Prevent the body click listener from unselecting
+                    if (selectedElement && selectedElement !== element) {
+                        selectedElement.classList.remove('selected');
+                        selectedElement.blur(); // Remove focus outline
+                    }
+                    selectedElement = element;
+                    selectedElement.classList.add('selected');
+                    selectedElement.focus(); // Add focus outline
+                    increaseSizeBtn.disabled = false;
+                    decreaseSizeBtn.disabled = false;
+                });
+                
+                // Add a click listener to the body to deselect elements
+                document.body.addEventListener('click', (e) => {
+                    if (selectedElement && !e.target.closest('.draggable')) {
+                        selectedElement.classList.remove('selected');
+                        selectedElement.blur();
+                        selectedElement = null;
+                        increaseSizeBtn.disabled = true;
+                        decreaseSizeBtn.disabled = true;
+                    }
+                });
+
+
+                const startDrag = (e) => {
+                    isDragging = true;
+                    e.preventDefault();
+                    if (e.type === "mousedown") {
+                        initialX = e.clientX;
+                        initialY = e.clientY;
+                    } else if (e.type === "touchstart") {
+                        initialX = e.touches[0].clientX;
+                        initialY = e.touches[0].clientY;
+                    }
+
+                    const style = window.getComputedStyle(element);
+                    const transform = style.getPropertyValue('transform');
+                    const matrix = new DOMMatrix(transform);
+                    xOffset = matrix.m41;
+                    yOffset = matrix.m42;
+                    
+                    window.addEventListener('mousemove', dragMove);
+                    window.addEventListener('mouseup', dragEnd);
+                    window.addEventListener('touchmove', dragMove);
+                    window.addEventListener('touchend', dragEnd);
+                };
+
+                const dragMove = (e) => {
+                    if (!isDragging) return;
+
+                    let currentX;
+                    let currentY;
+
+                    if (e.type === "mousemove") {
+                        currentX = e.clientX;
+                        currentY = e.clientY;
+                    } else if (e.type === "touchmove") {
+                        currentX = e.touches[0].clientX;
+                        currentY = e.touches[0].clientY;
+                    }
+                    
+                    const dx = currentX - initialX;
+                    const dy = currentY - initialY;
+                    
+                    element.style.transform = `translate(calc(-50% + ${xOffset + dx}px), calc(-50% + ${yOffset + dy}px))`;
+                };
+
+                const dragEnd = () => {
+                    if (!isDragging) return;
+                    isDragging = false;
+                    
+                    window.removeEventListener('mousemove', dragMove);
+                    window.removeEventListener('mouseup', dragEnd);
+                    window.removeEventListener('touchmove', dragMove);
+                    window.removeEventListener('touchend', dragEnd);
+                };
+
+                element.addEventListener('mousedown', startDrag);
+                element.addEventListener('touchstart', startDrag);
+            }
+
+            // Small message box to replace alerts
+            function showMessage(message, type = 'info') {
+                const msgBox = document.createElement('div');
+                msgBox.textContent = message;
+                msgBox.className = `fixed bottom-4 left-1/2 -translate-x-1/2 p-4 rounded-lg shadow-xl text-white font-semibold transition-opacity duration-300 z-50`;
+                if (type === 'success') {
+                    msgBox.classList.add('bg-green-500');
+                } else if (type === 'error') {
+                    msgBox.classList.add('bg-red-500');
+                } else {
+                    msgBox.classList.add('bg-gray-800');
+                }
+                document.body.appendChild(msgBox);
+                setTimeout(() => {
+                    msgBox.style.opacity = '0';
+                    setTimeout(() => msgBox.remove(), 300);
+                }, 3000);
+            }
+
+        });
+    </script>
+</body>
+</html>
